@@ -483,3 +483,71 @@ func TestOtherErrorsOnlyDismiss(t *testing.T) {
 		t.Fatalf("enter should only dismiss: modal=%q screen=%q", m.modal, m.screen)
 	}
 }
+
+func TestWorktreeActiveAndDeleteGuardFromSubdirectory(t *testing.T) {
+	r := testRepo(t)
+	if err := os.MkdirAll(filepath.Join(r.Root, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, r, "sub/file.txt", "one\n")
+	if _, err := r.Commit("initial"); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := r.Worktrees()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate launching from a subdirectory inside the repo.
+	origDir, _ := os.Getwd()
+	if err := os.Chdir(filepath.Join(r.Root, "sub")); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chdir(origDir) })
+
+	m := model{width: 80, height: 20, screen: "worktrees", repo: r, worktrees: worktreeState{entries: entries}}
+	if view := plain(m.worktreeView()); !strings.Contains(view, "* ") {
+		t.Fatalf("current worktree not marked active from subdirectory:\n%s", view)
+	}
+	updated, cmd := m.confirmRemoveWorktree(entries[0], false)
+	if cmd != nil || updated.(model).modal != "" || !strings.Contains(updated.(model).flash, "Cannot remove the current worktree") {
+		t.Fatalf("current worktree delete was not guarded from subdirectory: modal=%q flash=%q", updated.(model).modal, updated.(model).flash)
+	}
+	updated, cmd = m.switchWorktree(entries[0].Path)
+	if cmd != nil || !strings.Contains(updated.(model).flash, "Already in this worktree") {
+		t.Fatalf("switching to current worktree was not guarded from subdirectory: flash=%q", updated.(model).flash)
+	}
+}
+
+func TestSwitchWorktreePreservesAllSessionToggles(t *testing.T) {
+	r := testRepo(t)
+	writeFile(t, r, "file.txt", "one\n")
+	if _, err := r.Commit("initial"); err != nil {
+		t.Fatal(err)
+	}
+	worktree := filepath.Join(t.TempDir(), "wt")
+	if _, err := r.Command("worktree", "add", "-b", "side", worktree); err != nil {
+		t.Fatal(err)
+	}
+	origDir, _ := os.Getwd()
+	if err := os.Chdir(r.Root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chdir(origDir) })
+
+	r.IgnoreSpace = true
+	queried := false
+	m := model{
+		width: 100, height: 30, screen: "worktrees", repo: r,
+		shortPaths: true, hideAuthorBadges: true, showBotCommits: true,
+		themeQuery: func() { queried = true },
+	}
+	updated, _ := m.switchWorktree(worktree)
+	next := updated.(model)
+	if !next.shortPaths || !next.hideAuthorBadges || !next.showBotCommits || !next.repo.IgnoreSpace || next.themeQuery == nil {
+		t.Fatalf("session toggles lost across worktree switch: %+v", next)
+	}
+	next.themeQuery()
+	if !queried {
+		t.Fatal("themeQuery not preserved")
+	}
+}

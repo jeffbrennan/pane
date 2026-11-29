@@ -118,6 +118,10 @@ func (m model) handleChangesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case actCopyLocation:
 		return m, m.copyDiffLocation("")
 	case actBack, actQuit:
+		if p.action == actBack && m.search.query != "" {
+			m.search.query = ""
+			return m, nil
+		}
 		if m.pickerReturn {
 			m.restorePicker()
 			return m, nil
@@ -328,13 +332,13 @@ func (m model) handleModal(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.pickerReturn = true
 			m.pickerBackToHistory = false
 		} else if m.modal == "" && m.pickerBackToHistory {
+			m.pickerBackToHistory = false
 			if m.screen == "commit" || m.screen == "base" {
 				return m.returnToHistory()
 			}
 			if m.screen == "sequence" {
 				return m.leaveSequence()
 			}
-			return m.openHistory()
 		}
 		return m, nil
 	}

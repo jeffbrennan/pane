@@ -139,11 +139,18 @@ func (m model) branchView() string {
 	if m.modal == "branch-new" {
 		status, hints = m.newBranchStatus()
 	}
-	lines = append(lines, m.statusBar(status, hints))
-	for len(lines) < m.height {
+	if m.modal == "help" {
+		status, hints = "", ""
+	}
+	for len(lines) < max(1, m.height-1) {
 		lines = append(lines, "")
 	}
-	return strings.Join(lines[:m.height], "\n")
+	lines = append(lines[:max(0, m.height-1)], m.statusBar(status, hints))
+	if m.modal == "help" {
+		clearBody(lines)
+		m.showHelpDialog(lines)
+	}
+	return strings.Join(lines[:min(len(lines), m.height)], "\n")
 }
 
 func (m model) handleBranchKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {

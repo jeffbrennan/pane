@@ -148,3 +148,20 @@ func TestSyntaxLinesAreCached(t *testing.T) {
 		t.Fatal("tokenized diff was not reused")
 	}
 }
+
+func TestSelectionBadgeCountsUpwardAndDownward(t *testing.T) {
+	for _, tc := range []struct {
+		anchor, selected int
+		want             string
+	}{
+		{3, 3, "selecting 1"},
+		{3, 5, "selecting 3"},
+		{3, 2, "selecting 2"},
+		{5, 1, "selecting 5"},
+	} {
+		m := model{history: historyState{visualActive: true, visualAnchor: tc.anchor, list: listState{selected: tc.selected}}}
+		if got := m.selectionBadge(); got != tc.want {
+			t.Errorf("anchor=%d selected=%d: got %q, want %q", tc.anchor, tc.selected, got, tc.want)
+		}
+	}
+}

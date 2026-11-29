@@ -111,11 +111,11 @@ func (m model) selectionBadge() string {
 	if !m.history.visualActive {
 		return ""
 	}
-	count := m.history.list.selected - m.history.visualAnchor + 1
+	count := m.history.list.selected - m.history.visualAnchor
 	if count < 0 {
 		count = -count
 	}
-	return fmt.Sprintf("selecting %d", count)
+	return fmt.Sprintf("selecting %d", count+1)
 }
 
 // pendingIndicator renders the showcmd-style state of a pending motion.

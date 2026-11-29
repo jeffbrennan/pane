@@ -41,7 +41,7 @@ func (c *pickerCache) cached(rows []row) bool {
 
 func (m *model) restorePicker() {
 	m.pickerReturn = false
-	m.pickerBackToHistory = true
+	m.pickerBackToHistory = m.screen != ""
 	m.picker.list.filtering = false
 	m.modal = "files"
 	m.picker.cache = &pickerCache{}

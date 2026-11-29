@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -99,7 +100,7 @@ func (m model) worktreeView() string {
 	entries := m.sortedWorktrees()
 	selected := min(m.worktrees.list.selected, max(0, len(entries)-1))
 	offset, visible := listViewport(m.worktrees.list, len(entries), max(0, m.height-2))
-	current, _ := os.Getwd()
+	current := m.currentWorktreePath()
 	if len(entries) == 0 {
 		text := " No worktrees"
 		if m.worktrees.loading {
@@ -111,7 +112,7 @@ func (m model) worktreeView() string {
 	for i := offset; i < min(len(entries), offset+visible); i++ {
 		entry := entries[i]
 		here := " "
-		if entry.Path == current {
+		if sameWorktreePath(entry.Path, current) {
 			here = "*"
 		}
 		branch := entry.Branch
@@ -156,11 +157,18 @@ func (m model) worktreeView() string {
 	if m.modal == "worktree-new" {
 		status, hints = "New worktree (path  branch): "+renderInput(m.input, m.inputCursor, max(1, m.width-34)), keyHints("↵", "create", "esc", "cancel")
 	}
-	lines = append(lines, m.statusBar(status, hints))
-	for len(lines) < m.height {
+	if m.modal == "help" {
+		status, hints = "", ""
+	}
+	for len(lines) < max(1, m.height-1) {
 		lines = append(lines, "")
 	}
-	return strings.Join(lines[:m.height], "\n")
+	lines = append(lines[:max(0, m.height-1)], m.statusBar(status, hints))
+	if m.modal == "help" {
+		clearBody(lines)
+		m.showHelpDialog(lines)
+	}
+	return strings.Join(lines[:min(len(lines), m.height)], "\n")
 }
 
 func (m model) handleWorktreeKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -235,9 +243,32 @@ func (m model) promptNewWorktree(branch, start string, existing bool) (tea.Model
 	return m, nil
 }
 
-func (m model) confirmRemoveWorktree(entry git.WorktreeEntry, force bool) (tea.Model, tea.Cmd) {
+func (m model) currentWorktreePath() string {
+	if m.repo.Root != "" {
+		return m.repo.Root
+	}
 	current, _ := os.Getwd()
-	if entry.Path == current {
+	return current
+}
+
+func sameWorktreePath(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if a == b {
+		return true
+	}
+	resolve := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return filepath.Clean(p)
+	}
+	return resolve(a) == resolve(b)
+}
+
+func (m model) confirmRemoveWorktree(entry git.WorktreeEntry, force bool) (tea.Model, tea.Cmd) {
+	if sameWorktreePath(entry.Path, m.currentWorktreePath()) {
 		m.flash = "Cannot remove the current worktree"
 		return m, nil
 	}
@@ -301,8 +332,7 @@ func (m model) removeWorktree(entry git.WorktreeEntry, force bool) (tea.Model, t
 // switchWorktree relaunches the pane inside another worktree, keeping session
 // toggles but dropping state tied to the old root.
 func (m model) switchWorktree(path string) (tea.Model, tea.Cmd) {
-	current, _ := os.Getwd()
-	if path == current {
+	if sameWorktreePath(path, m.currentWorktreePath()) {
 		m.flash = "Already in this worktree"
 		return m, nil
 	}
@@ -316,10 +346,14 @@ func (m model) switchWorktree(path string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	repo.FirstParent = m.repo.FirstParent
+	repo.IgnoreSpace = m.repo.IgnoreSpace
 	next := model{
 		repo: repo, width: m.width, height: m.height, wrap: m.wrap,
-		lightTheme: m.lightTheme, themeAuto: m.themeAuto, themeNotify: m.themeNotify,
-		loading: true, startup: true, viewed: newViewedStore(repo.Root),
+		shortPaths: m.shortPaths, hideAuthorBadges: m.hideAuthorBadges,
+		showBotCommits: m.showBotCommits,
+		lightTheme:     m.lightTheme, themeAuto: m.themeAuto, themeNotify: m.themeNotify,
+		themeQuery: m.themeQuery,
+		loading:    true, startup: true, viewed: newViewedStore(repo.Root),
 	}
 	return next, next.Init()
 }

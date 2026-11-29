@@ -818,6 +818,10 @@ func (m model) handleCommitKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, view.copyDiffLocation(hash)
 	case actBack, actQuit:
+		if p.action == actBack && m.search.query != "" {
+			m.search.query = ""
+			return m, nil
+		}
 		if m.pickerReturn {
 			m.restorePicker()
 			return m, nil
