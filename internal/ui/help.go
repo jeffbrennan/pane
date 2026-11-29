@@ -45,10 +45,11 @@ var shortcutSections = []shortcutSection{
 		hint("Push / pull", "changes.push", "changes.pull"),
 		hint("Fetch remote changes", "fetch"),
 		hint("Refresh", "changes.refresh"),
+		hint("Open commit history", "changes.history"),
 	}},
 	{"History", []string{"history"}, []shortcut{
-		hint("Open commit history", "changes.history"),
 		hint("Open selected commit", "open", "history.open"),
+		hint("Open working-tree changes", "history.changes"),
 		hint("Edit latest unpublished commit message", "history.edit-message"),
 		hint("Open stashes", "history.stashes"),
 		hint("Open branches (tab switches to worktrees)", "history.branches"),

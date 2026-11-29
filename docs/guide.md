@@ -125,13 +125,14 @@ then the shared motion, finding, acting, and toggle grammar.
 | `p / P` | Push / pull |
 | `F` | Fetch remote changes |
 | `r` | Refresh |
+| `H` | Open commit history |
 
 ### History
 
 | Key | Action |
 | --- | --- |
-| `H` | Open commit history |
 | `↵ / space` | Open selected commit |
+| `c` | Open working-tree changes |
 | `A` | Edit latest unpublished commit message |
 | `S` | Open stashes |
 | `b` | Open branches (tab switches to worktrees) |

@@ -86,6 +86,7 @@ const (
 	actPull           action = "pull"
 	actRefresh        action = "refresh"
 	actHistory        action = "history"
+	actChanges        action = "changes"
 	actEditMessage    action = "edit-message"
 	actStashes        action = "stashes"
 	actBranches       action = "branches"
@@ -229,6 +230,7 @@ var defaultBindings = []binding{
 	{scopeChanges, actHistory, []string{"H"}, "Open commit history"},
 
 	{scopeHistory, actOpen, []string{"space"}, "Open selected commit"},
+	{scopeHistory, actChanges, []string{"c"}, "Open working-tree changes"},
 	{scopeHistory, actEditMessage, []string{"A"}, "Edit latest unpublished commit message"},
 	{scopeHistory, actStashes, []string{"S"}, "Open stashes"},
 	{scopeHistory, actBranches, []string{"b"}, "Open branches"},

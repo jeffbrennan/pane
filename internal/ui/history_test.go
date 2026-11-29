@@ -731,3 +731,32 @@ func TestHistoryShowsCollapsedMergeCount(t *testing.T) {
 		t.Fatal("expected a merge count request")
 	}
 }
+
+func TestHistoryOpensChangesWhenDirtyOrWithShortcut(t *testing.T) {
+	commits := []git.CommitInfo{{Hash: "aaaa", Subject: "one"}}
+	// Starting in history on a clean repo: c still opens changes.
+	clean := model{width: 80, height: 20, screen: "history", startsInHistory: true, history: historyState{commits: commits}}
+	updated, _ := clean.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c")})
+	if got := updated.(model); got.screen != "" || got.startsInHistory {
+		t.Fatalf("c did not open changes from clean history: screen=%q startsInHistory=%v", got.screen, got.startsInHistory)
+	}
+
+	// Once working-tree changes exist, footer hints c changes and Esc opens changes
+	// on the unstaged tab even if staged was previously selected.
+	dirty := model{
+		width:           80,
+		height:          20,
+		screen:          "history",
+		startsInHistory: true,
+		staged:          true,
+		snapshot:        git.Snapshot{Unstaged: []git.Change{{Path: "a.go"}}},
+		history:         historyState{commits: commits},
+	}
+	if view := plain(dirty.View()); !strings.Contains(view, "c changes") {
+		t.Fatalf("dirty history footer missing changes hint: %q", view)
+	}
+	updated, _ = dirty.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if got := updated.(model); got.screen != "" || got.staged {
+		t.Fatalf("esc from dirty history: screen=%q staged=%v", got.screen, got.staged)
+	}
+}

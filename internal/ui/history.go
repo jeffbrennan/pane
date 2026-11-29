@@ -525,14 +525,20 @@ func (m model) handleHistoryKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.leaveFileHistory()
 		}
 		if m.startsInHistory {
-			// History is the screen pane started on; never go below it.
+			// History is the screen pane started on; quit with q, or jump to
+			// changes with Esc once working-tree changes exist.
 			if p.action == actQuit {
 				m.closeHistoryStreams()
 				return m, tea.Quit
 			}
-			m.flash = activeKeys.label("quit") + " quits"
+			if m.hasWorkingChanges() {
+				return m.showChanges()
+			}
+			m.flash = activeKeys.label("quit") + " quits · " + activeKeys.label("history.changes") + " changes"
 			return m, nil
 		}
+		return m.showChanges()
+	case actChanges:
 		return m.showChanges()
 	case actInterrupt:
 		m.closeHistoryStreams()
@@ -1063,6 +1069,9 @@ func (m model) historyView() string {
 		}
 	}
 	status, hints := "", footer(m.history.path != "", hint("open", "open"), hint("range", "history.select-range"), hint("branches", "history.branches"))
+	if m.history.path == "" && m.hasWorkingChanges() {
+		hints = footer(false, hint("open", "open"), hint("changes", "history.changes"), hint("range", "history.select-range"), hint("branches", "history.branches"))
+	}
 	if m.history.visualActive {
 		hints = footer(false, hint("review", "open"), hint("cancel", "back"))
 	}
@@ -1185,16 +1194,24 @@ func historyMetadata(c git.CommitInfo, date string, merged, width int, selected 
 	return b.String()
 }
 
+func (m model) hasWorkingChanges() bool {
+	return len(m.snapshot.Unstaged) > 0 || len(m.snapshot.Staged) > 0
+}
+
 // showChanges leaves history, or a screen opened from it, for the working-tree
-// diff, on the staged tab when only staged changes remain.
+// diff, selecting whichever tab has changes when only one side is non-empty.
 func (m model) showChanges() (tea.Model, tea.Cmd) {
 	m.screen = ""
 	m.startsInHistory = false
+	m.history.path = ""
+	m.history.visualActive = false
 	m.history.stream.Close()
 	m.history.stream = nil
 	m.history.request++
 	if len(m.snapshot.Unstaged) == 0 && len(m.snapshot.Staged) > 0 {
 		m.staged = true
+	} else if len(m.snapshot.Staged) == 0 && len(m.snapshot.Unstaged) > 0 {
+		m.staged = false
 	}
 	return m.refresh()
 }
