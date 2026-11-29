@@ -610,6 +610,11 @@ func hotDirPrefixes(path string) []string {
 }
 
 func aggregateHotspots(commits []git.HotCacheCommit, marks git.PathMarks, cutoff int64, now time.Time) ([]hotFile, map[string]*hotAuthor, map[string]*hotDirStat, hotHidden) {
+	canonical, people := hotIdentities(commits)
+	return aggregateHotspotsWithIdentities(commits, marks, cutoff, now, canonical, people)
+}
+
+func aggregateHotspotsWithIdentities(commits []git.HotCacheCommit, marks git.PathMarks, cutoff int64, now time.Time, canonical map[string]string, people map[string]*hotPerson) ([]hotFile, map[string]*hotAuthor, map[string]*hotDirStat, hotHidden) {
 	files := make(map[string]*hotFile)
 	authors := make(map[string]*hotAuthor)
 	dirs := make(map[string]*hotDirStat)
@@ -617,7 +622,6 @@ func aggregateHotspots(commits []git.HotCacheCommit, marks git.PathMarks, cutoff
 	hiddenGenerated := make(map[string]bool)
 	hiddenVendored := make(map[string]bool)
 	start := hotWindowStart(commits, cutoff)
-	canonical, people := hotIdentities(commits)
 	// The same paths recur across thousands of commits.
 	languageOf := make(map[string]string)
 	var spoken []*hotLanguageStat
@@ -834,7 +838,8 @@ func topDir(path string) string {
 // 8: commits carry the author's email so one person's names merge.
 // 9: authors carry per-language activity, and commits the author's weekday
 // and hour.
-const hotCacheVersion = 9
+// 10: identity matching normalizes +tags, noreply IDs, and email-as-name local parts.
+const hotCacheVersion = 10
 
 type hotCache struct {
 	Version  int                  `json:"version"`
@@ -2567,7 +2572,8 @@ func hotScopeAuthors(commits []git.HotCacheCommit, scope string, cutoff int64, n
 			scoped = append(scoped, commit)
 		}
 	}
-	_, byName, _, _ := aggregateHotspots(scoped, builtinPathMarks(scoped), cutoff, now)
+	canonical, people := hotIdentities(commits)
+	_, byName, _, _ := aggregateHotspotsWithIdentities(scoped, builtinPathMarks(scoped), cutoff, now, canonical, people)
 	authors := make([]*hotAuthor, 0, len(byName))
 	for _, author := range byName {
 		authors = append(authors, author)

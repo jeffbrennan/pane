@@ -483,6 +483,10 @@ func (m model) filteredHistory() []git.CommitInfo {
 	if query == "" && m.showBotCommits {
 		return m.history.commits
 	}
+	var canonical map[string]string
+	if query != "" {
+		canonical = historyAuthorIdentities(m.history.commits)
+	}
 	var matches []git.CommitInfo
 	for _, c := range m.history.commits {
 		if !m.showBotCommits && isBotAuthor(c.Author) {
@@ -492,7 +496,7 @@ func (m model) filteredHistory() []git.CommitInfo {
 		if search == "" {
 			search = strings.ToLower(c.Hash + "\n" + c.Author + "\n" + c.Email + "\n" + c.Message + "\n" + c.Subject)
 		}
-		if strings.Contains(search, query) {
+		if strings.Contains(search, query) || (query != "" && strings.Contains(strings.ToLower(canonical[c.Author]), query)) {
 			matches = append(matches, c)
 		}
 	}
@@ -1019,8 +1023,15 @@ func (m model) historyView() string {
 	now := time.Now()
 	gutter := m.historyGutter()
 	width := m.width - gutter
+	canonical := historyAuthorIdentities(m.history.commits)
+	resolveAuthor := func(c git.CommitInfo) git.CommitInfo {
+		if name := canonical[c.Author]; name != "" {
+			c.Author = name
+		}
+		return c
+	}
 	for i := offset; i < len(matches); i++ {
-		c := matches[i]
+		c := resolveAuthor(matches[i])
 		subject := styleDim + "  " + fit(syntax.Clean(c.Subject), max(0, width-2)) + styleReset
 		if i == selected {
 			subject = styleBold + m.accent() + "▸ " + styleReset + styleBold + fit(syntax.Clean(c.Subject), max(0, width-2)) + styleReset
@@ -1041,7 +1052,8 @@ func (m model) historyView() string {
 		if gutter > 0 {
 			var next *git.CommitInfo
 			if i+1 < len(matches) {
-				next = &matches[i+1]
+				n := resolveAuthor(matches[i+1])
+				next = &n
 			}
 			subject = m.authorGutter(c, 0, next, i == selected) + subject
 			meta = m.authorGutter(c, 1, next, i == selected) + meta

@@ -1283,3 +1283,41 @@ func TestHotspotAreasDropStrayEditsAndScaleWithinTheAuthor(t *testing.T) {
 		t.Fatalf("log strip should lift the smaller slice: %q", log)
 	}
 }
+
+func TestHotspotMergesEmailLocalPartsPlusTagsAndScopedAuthors(t *testing.T) {
+	now := time.Now().Unix()
+	commit := func(hash, name, email, path string) git.HotCacheCommit {
+		c := git.NewHotCacheCommit(hash, now, name, []git.HotCacheChange{{Path: path, Added: 1}})
+		c.Email = email
+		return c
+	}
+	commits := []git.HotCacheCommit{
+		// Different emails, linked via john.doe local part matching John Doe.
+		commit("c1", "John Doe", "john@personal.com", "src/a.go"),
+		commit("c2", "john.doe@company.com", "john.doe@company.com", "pkg/b.go"),
+		// Embedded Name <email> in user.name.
+		commit("c3", "John Doe <john.doe@company.com>", "jd@laptop.local", "src/a.go"),
+		// +tag and GitHub numeric noreply ID normalization.
+		commit("c4", "Alice Smith", "alice.smith+work@company.com", "src/a.go"),
+		commit("c5", "asmith", "alice.smith@company.com", "src/a.go"),
+		commit("c6", "Carol", "12345+caroldev@users.noreply.github.com", "src/a.go"),
+		commit("c7", "Carol Dev", "caroldev@users.noreply.github.com", "src/a.go"),
+	}
+	_, authors, _, _ := aggregateHotspots(commits, builtinPathMarks(commits), 0, time.Now())
+	if john := authors["John Doe"]; john == nil || john.commits != 3 {
+		t.Fatalf("John Doe should merge all 3 variants: %#v", authors)
+	}
+	if alice := authors["Alice Smith"]; alice == nil || alice.commits != 2 {
+		t.Fatalf("Alice Smith should merge +tag variant: %#v", authors)
+	}
+	if len(authors) != 3 {
+		t.Fatalf("expected 3 merged people (John, Alice, Carol), got %d: %#v", len(authors), authors)
+	}
+
+	// Scoped contributors for pkg/b.go (only touched as john.doe@company.com)
+	// should still display as John Doe using repo-wide identities.
+	scoped := hotScopeAuthors(commits, "pkg", 0, time.Now())
+	if len(scoped) != 1 || scoped[0].name != "John Doe" || scoped[0].commits != 1 {
+		t.Fatalf("scoped authors did not preserve repo-wide merge: %#v", scoped)
+	}
+}

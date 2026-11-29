@@ -85,9 +85,25 @@ func (m model) authorKeyColor(key string) string {
 }
 
 // authorInitials abbreviates a name to two cells: the first letters of its
-// first and last words, or the start of a single word.
+// first and last words, or the start of a single word. Email addresses used
+// as author names take their initials from the local part before "@".
 func authorInitials(name string) string {
 	name = strings.TrimSuffix(strings.TrimSpace(syntax.Clean(name)), "[bot]")
+	if parsedName, parsedEmail := splitAuthorAddress(name); parsedEmail != "" {
+		if parsedName != "" {
+			name = parsedName
+		} else {
+			local, domain, _ := strings.Cut(parsedEmail, "@")
+			if strings.EqualFold(domain, "users.noreply.github.com") {
+				if id, user, ok := strings.Cut(local, "+"); ok && isAllDigits(id) && user != "" {
+					local = user
+				}
+			} else if base, _, ok := strings.Cut(local, "+"); ok && base != "" {
+				local = base
+			}
+			name = local
+		}
+	}
 	words := strings.FieldsFunc(name, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})
