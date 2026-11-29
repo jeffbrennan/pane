@@ -222,3 +222,44 @@ func TestLoadBatchesDiffsAndFallsBackForQuotedPaths(t *testing.T) {
 		t.Fatalf("unchanged snapshots differ: %v", err)
 	}
 }
+
+func TestCommitAllAndStageAll(t *testing.T) {
+	r := testRepo(t)
+	writeFile(t, r, "a", "one\n")
+	writeFile(t, r, "b", "two\n")
+	if err := r.StageAll(false); err != nil {
+		t.Fatal(err)
+	}
+	s, err := r.Load()
+	if err != nil || len(s.Staged) != 2 || len(s.Unstaged) != 0 {
+		t.Fatalf("StageAll(false) on unborn HEAD: %#v %v", s, err)
+	}
+	if err := r.StageAll(true); err != nil {
+		t.Fatal(err)
+	}
+	s, err = r.Load()
+	if err != nil || len(s.Staged) != 0 || len(s.Unstaged) != 2 {
+		t.Fatalf("StageAll(true) on unborn HEAD: %#v %v", s, err)
+	}
+	if _, err := r.Commit("initial"); err != nil {
+		t.Fatal(err)
+	}
+
+	writeFile(t, r, "a", "staged\n")
+	if err := r.Stage("a", false); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, r, "b", "unstaged\n")
+	writeFile(t, r, "c", "untracked\n")
+	if _, err := r.CommitAll("everything"); err != nil {
+		t.Fatal(err)
+	}
+	s, err = r.Load()
+	if err != nil || len(s.Staged) != 0 || len(s.Unstaged) != 0 {
+		t.Fatalf("CommitAll left changes behind: %#v %v", s, err)
+	}
+	out, err := r.Command("show", "--format=", "--name-only", "HEAD")
+	if err != nil || !strings.Contains(string(out), "a\n") || !strings.Contains(string(out), "b\n") || !strings.Contains(string(out), "c\n") {
+		t.Fatalf("CommitAll committed files: %q %v", out, err)
+	}
+}

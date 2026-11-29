@@ -79,6 +79,7 @@ const (
 	actSwitchView     action = "switch-view"
 	actStageFile      action = "stage-file"
 	actStageHunk      action = "stage-hunk"
+	actStageAll       action = "stage-all"
 	actStash          action = "stash"
 	actDiscard        action = "discard"
 	actCommit         action = "commit"
@@ -221,6 +222,7 @@ var defaultBindings = []binding{
 	{scopeChanges, actSwitchView, []string{"tab"}, "Switch unstaged / staged"},
 	{scopeChanges, actStageFile, []string{"space"}, "Stage / unstage file"},
 	{scopeChanges, actStageHunk, []string{"s"}, "Stage / unstage hunk"},
+	{scopeChanges, actStageAll, []string{"a"}, "Stage / unstage all files"},
 	{scopeChanges, actStash, []string{"S"}, "Stash all changes, including untracked"},
 	{scopeChanges, actDiscard, []string{"d"}, "Discard hunk / file"},
 	{scopeChanges, actCommit, []string{"c"}, "Commit changes"},

@@ -119,6 +119,7 @@ then the shared motion, finding, acting, and toggle grammar.
 | `tab` | Switch unstaged / staged |
 | `space` | Stage / unstage file |
 | `s` | Stage / unstage hunk |
+| `a` | Stage / unstage all files |
 | `S` | Stash all changes, including untracked |
 | `d` | Discard hunk / file |
 | `c` | Commit changes |
@@ -206,6 +207,7 @@ and a count such as `3)` jumps three commits.
 | `home / end, ctrl-a / ctrl-e` | Start / end of subject |
 | `ctrl-w / alt-backspace, ctrl-u / ctrl-k` | Delete previous word, to start, or to end |
 | `backspace / delete, ctrl-d` | Delete character |
+| `tab` | Toggle staged only / all changes |
 | `ctrl-g` | Write message in external editor |
 | `↵ / esc` | Commit / cancel |
 

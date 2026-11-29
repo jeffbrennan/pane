@@ -155,6 +155,8 @@ func (m model) handleChangesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case actStageFile, actStageHunk:
 		return m.stageSelection(p.action == actStageHunk)
+	case actStageAll:
+		return m.stageAll()
 	case actCommit:
 		if !m.busy {
 			if len(m.snapshot.Staged) == 0 && len(m.snapshot.Unstaged) == 0 {
@@ -166,6 +168,7 @@ func (m model) handleChangesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.inputCursor = 0
 			m.inputBody = ""
 			m.amendHash = ""
+			m.commitAll = false
 			m.message = ""
 			m.recentCommits = nil
 			m.recentCommitLoading = true
@@ -377,6 +380,10 @@ func (m model) handleModal(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.modal == "commit" {
 		if key.String() == "ctrl+g" {
 			return m.openCommitEditor()
+		}
+		if key.String() == "tab" && m.hasMixedChanges() {
+			m.commitAll = !m.commitAll
+			return m, nil
 		}
 		switch key.String() {
 		case "enter":

@@ -106,3 +106,62 @@ func TestCommitEditorRetainsMessageOnCommitFailure(t *testing.T) {
 		t.Fatalf("message not retained: %v", err)
 	}
 }
+
+func TestMixedStateCommitDialogToggleEditorAndFlash(t *testing.T) {
+	r := testRepo(t)
+	writeFile(t, r, "a", "one\n")
+	writeFile(t, r, "b", "two\n")
+	if _, err := r.Commit("initial"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, r, "a", "staged\n")
+	if err := r.Stage("a", false); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, r, "b", "unstaged\n")
+	snap, err := r.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	m := model{repo: r, width: 70, height: 22, modal: "commit", snapshot: snap}
+	view := plain(m.View())
+	if !strings.Contains(view, "1 staged · 1 unstaged won't be committed") || !strings.Contains(view, "tab all changes") {
+		t.Fatalf("mixed commit dialog missing warning or tab hint: %q", view)
+	}
+
+	// Editor comments include excluded unstaged files when committing staged only.
+	path, err := m.prepareCommitEditor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(path)
+	editorText, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(editorText), "# Unstaged changes (not included):") || !strings.Contains(string(editorText), "#   b") {
+		t.Fatalf("editor missing unstaged exclusion list: %q %v", editorText, err)
+	}
+
+	// Tab toggles to commit all changes.
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m = updated.(model)
+	if !m.commitAll {
+		t.Fatal("tab did not toggle commitAll")
+	}
+	view = plain(m.View())
+	if !strings.Contains(view, "All 2 files will be staged and committed") || !strings.Contains(view, "tab staged only") || !strings.Contains(view, "all 2 files") {
+		t.Fatalf("commitAll dialog view: %q", view)
+	}
+
+	// Toggle back to staged-only and submit; verify post-commit flash mentions remaining unstaged.
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m = updated.(model)
+	updated, cmd := m.submitCommit("staged only")
+	result := cmd().(completed)
+	if result.err != nil {
+		t.Fatal(result.err)
+	}
+	finalModel, _ := updated.(model).Update(result)
+	if got := finalModel.(model).flash; !strings.Contains(got, "1 unstaged remain") {
+		t.Fatalf("post-commit flash: %q", got)
+	}
+}
