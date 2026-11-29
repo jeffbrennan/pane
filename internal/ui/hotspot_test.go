@@ -1321,3 +1321,24 @@ func TestHotspotMergesEmailLocalPartsPlusTagsAndScopedAuthors(t *testing.T) {
 		t.Fatalf("scoped authors did not preserve repo-wide merge: %#v", scoped)
 	}
 }
+
+func TestHotspotEmptyAuthorsFilterAndLastDetailLabel(t *testing.T) {
+	now := time.Now()
+	m := model{
+		width:  100,
+		height: 20,
+		screen: "hotspots",
+		hotspots: hotspotState{
+			mode:    "authors",
+			authors: map[string]*hotAuthor{"Alice": {name: "Alice", commits: 2, last: now.Add(-24 * time.Hour)}},
+			list:    listState{filter: "zzzz-no-match"},
+		},
+	}
+	if view := plain(m.hotView()); !strings.Contains(view, "No matching authors") {
+		t.Fatalf("expected empty authors filter state:\n%s", view)
+	}
+	detail := m.hotDetail(0, []hotItem{{name: "a.go", path: "a.go", commits: 3, last: now.Add(-48 * time.Hour)}}, now)
+	if !strings.Contains(detail, "last ") || strings.Contains(detail, "busiest ") {
+		t.Fatalf("unexpected hotDetail recency label: %q", detail)
+	}
+}

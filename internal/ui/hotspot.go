@@ -2332,8 +2332,16 @@ func (m model) hotView() string {
 	}
 	lines = append(lines, header)
 	lines = append(lines, body...)
-	if m.hotspots.mode == "authors" && len(m.hotFilteredAuthors()) == 0 && m.hotspots.scopeLoading {
-		lines = append(lines, fit(" Loading contributors…", m.width))
+	if m.hotspots.mode == "authors" && len(m.hotFilteredAuthors()) == 0 {
+		text := " No authors"
+		if m.hotspots.scopeLoading {
+			text = " Loading contributors…"
+		} else if m.hotPartial() {
+			text = " Loading hotspots…"
+		} else if strings.TrimSpace(m.hotspots.list.filter) != "" {
+			text = " No matching authors"
+		}
+		lines = append(lines, fit(text, m.width))
 	}
 	if len(items) == 0 && m.hotspots.mode != "authors" {
 		text := " No changes in the window"
@@ -2341,6 +2349,8 @@ func (m model) hotView() string {
 		// changes, which says nothing about the window yet.
 		if m.hotPartial() {
 			text = " Loading hotspots…"
+		} else if strings.TrimSpace(m.hotspots.list.filter) != "" {
+			text = " No matching paths"
 		}
 		lines = append(lines, fit(text, m.width))
 	}
@@ -2394,7 +2404,7 @@ func (m model) hotDetail(selected int, items []hotItem, now time.Time) string {
 		parts = append(parts, fmt.Sprintf("%s lines changed", formatCount(item.churn)))
 	}
 	if !item.last.IsZero() {
-		parts = append(parts, "busiest "+hotAge(item.last, now))
+		parts = append(parts, "last "+hotAge(item.last, now))
 	}
 	return strings.Join(parts, " · ")
 }

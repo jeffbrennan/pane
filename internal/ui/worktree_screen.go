@@ -145,6 +145,8 @@ func (m model) worktreeView() string {
 	actions := []shortcut{hint("switch", "open"), hint("new", "worktrees.new-worktree"), hint("remove", "worktrees.delete")}
 	if m.anyPrunable() {
 		actions = append(actions, hint("prune", "worktrees.prune"))
+	} else {
+		actions = append(actions, hint("branches", "worktrees.switch-view"))
 	}
 	status := ""
 	if filter := m.worktrees.list.listStatus(m.width); filter != "" {

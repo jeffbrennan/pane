@@ -60,6 +60,9 @@ var shortcutSections = []shortcutSection{
 		hint("Collapse / expand merged commits", "history.collapse-merges"),
 		hint("Show / hide author badges", "history.author-badges"),
 		hint("Show / hide bot commits", "history.bot-commits"),
+		hint("New branch from the selected commit", "history.new-branch"),
+		hint("Push / pull", "history.push", "history.pull"),
+		hint("Refresh", "history.refresh"),
 	}},
 	{"Stashes", []string{"stashes"}, []shortcut{
 		hint("View stash", "open", "stashes.open"),
@@ -67,6 +70,7 @@ var shortcutSections = []shortcutSection{
 		hint("Filter stashes", "search"),
 	}},
 	{"Branches", []string{"branches"}, []shortcut{
+		hint("Switch to worktrees", "branches.switch-view"),
 		hint("Switch to the selected branch", "open"),
 		hint("New branch from the selection / new worktree for it", "branches.new-branch", "branches.new-worktree"),
 		hint("Delete branch / force delete", "branches.delete", "branches.force-delete"),
@@ -75,10 +79,12 @@ var shortcutSections = []shortcutSection{
 		hint("Copy branch name", "copy"),
 	}},
 	{"Worktrees", []string{"worktrees"}, []shortcut{
+		hint("Switch to branches", "worktrees.switch-view"),
 		hint("Switch this pane to the worktree", "open"),
 		hint("New worktree (path and branch)", "worktrees.new-worktree"),
 		hint("Remove worktree / force remove", "worktrees.delete", "worktrees.force-delete"),
 		hint("Prune stale worktrees", "worktrees.prune"),
+		hint("Refresh", "worktrees.refresh"),
 		hint("Copy path", "copy"),
 	}},
 	{"Hotspots", []string{"hotspots"}, []shortcut{
