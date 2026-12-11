@@ -483,6 +483,10 @@ func (m model) filteredHistory() []git.CommitInfo {
 	if query == "" && m.showBotCommits {
 		return m.history.commits
 	}
+	var canonical map[string]string
+	if query != "" {
+		canonical = historyAuthorIdentities(m.history.commits)
+	}
 	var matches []git.CommitInfo
 	for _, c := range m.history.commits {
 		if !m.showBotCommits && isBotAuthor(c.Author) {
@@ -492,7 +496,7 @@ func (m model) filteredHistory() []git.CommitInfo {
 		if search == "" {
 			search = strings.ToLower(c.Hash + "\n" + c.Author + "\n" + c.Email + "\n" + c.Message + "\n" + c.Subject)
 		}
-		if strings.Contains(search, query) {
+		if strings.Contains(search, query) || (query != "" && strings.Contains(strings.ToLower(canonical[c.Author]), query)) {
 			matches = append(matches, c)
 		}
 	}
@@ -525,14 +529,20 @@ func (m model) handleHistoryKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.leaveFileHistory()
 		}
 		if m.startsInHistory {
-			// History is the screen pane started on; never go below it.
+			// History is the screen pane started on; quit with q, or jump to
+			// changes with Esc once working-tree changes exist.
 			if p.action == actQuit {
 				m.closeHistoryStreams()
 				return m, tea.Quit
 			}
-			m.flash = activeKeys.label("quit") + " quits"
+			if m.hasWorkingChanges() {
+				return m.showChanges()
+			}
+			m.flash = activeKeys.label("quit") + " quits · " + activeKeys.label("history.changes") + " changes"
 			return m, nil
 		}
+		return m.showChanges()
+	case actChanges:
 		return m.showChanges()
 	case actInterrupt:
 		m.closeHistoryStreams()
@@ -808,6 +818,10 @@ func (m model) handleCommitKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, view.copyDiffLocation(hash)
 	case actBack, actQuit:
+		if p.action == actBack && m.search.query != "" {
+			m.search.query = ""
+			return m, nil
+		}
 		if m.pickerReturn {
 			m.restorePicker()
 			return m, nil
@@ -1013,8 +1027,15 @@ func (m model) historyView() string {
 	now := time.Now()
 	gutter := m.historyGutter()
 	width := m.width - gutter
+	canonical := historyAuthorIdentities(m.history.commits)
+	resolveAuthor := func(c git.CommitInfo) git.CommitInfo {
+		if name := canonical[c.Author]; name != "" {
+			c.Author = name
+		}
+		return c
+	}
 	for i := offset; i < len(matches); i++ {
-		c := matches[i]
+		c := resolveAuthor(matches[i])
 		subject := styleDim + "  " + fit(syntax.Clean(c.Subject), max(0, width-2)) + styleReset
 		if i == selected {
 			subject = styleBold + m.accent() + "▸ " + styleReset + styleBold + fit(syntax.Clean(c.Subject), max(0, width-2)) + styleReset
@@ -1035,7 +1056,8 @@ func (m model) historyView() string {
 		if gutter > 0 {
 			var next *git.CommitInfo
 			if i+1 < len(matches) {
-				next = &matches[i+1]
+				n := resolveAuthor(matches[i+1])
+				next = &n
 			}
 			subject = m.authorGutter(c, 0, next, i == selected) + subject
 			meta = m.authorGutter(c, 1, next, i == selected) + meta
@@ -1063,6 +1085,9 @@ func (m model) historyView() string {
 		}
 	}
 	status, hints := "", footer(m.history.path != "", hint("open", "open"), hint("range", "history.select-range"), hint("branches", "history.branches"))
+	if m.history.path == "" && m.hasWorkingChanges() {
+		hints = footer(false, hint("open", "open"), hint("changes", "history.changes"), hint("range", "history.select-range"), hint("branches", "history.branches"))
+	}
 	if m.history.visualActive {
 		hints = footer(false, hint("review", "open"), hint("cancel", "back"))
 	}
@@ -1185,16 +1210,24 @@ func historyMetadata(c git.CommitInfo, date string, merged, width int, selected 
 	return b.String()
 }
 
+func (m model) hasWorkingChanges() bool {
+	return len(m.snapshot.Unstaged) > 0 || len(m.snapshot.Staged) > 0
+}
+
 // showChanges leaves history, or a screen opened from it, for the working-tree
-// diff, on the staged tab when only staged changes remain.
+// diff, selecting whichever tab has changes when only one side is non-empty.
 func (m model) showChanges() (tea.Model, tea.Cmd) {
 	m.screen = ""
 	m.startsInHistory = false
+	m.history.path = ""
+	m.history.visualActive = false
 	m.history.stream.Close()
 	m.history.stream = nil
 	m.history.request++
 	if len(m.snapshot.Unstaged) == 0 && len(m.snapshot.Staged) > 0 {
 		m.staged = true
+	} else if len(m.snapshot.Staged) == 0 && len(m.snapshot.Unstaged) > 0 {
+		m.staged = false
 	}
 	return m.refresh()
 }

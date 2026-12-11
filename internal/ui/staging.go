@@ -70,6 +70,41 @@ func (m model) stageSelection(hunk bool) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m model) stageAll() (tea.Model, tea.Cmd) {
+	if m.whitespaceRefreshing {
+		m.flash = "Wait for the diff to refresh"
+		return m, nil
+	}
+	if m.busy {
+		return m, nil
+	}
+	if !m.staged {
+		if len(m.snapshot.Unstaged) == 0 {
+			m.flash = "No unstaged changes"
+			return m, nil
+		}
+		for _, c := range m.snapshot.Unstaged {
+			if c.Conflict {
+				m.flash = "Resolve conflicts outside pane"
+				return m, nil
+			}
+		}
+	} else if len(m.snapshot.Staged) == 0 {
+		m.flash = "No staged changes"
+		return m, nil
+	}
+	m.busy = true
+	m.generation++
+	repo, staged := m.repo, m.staged
+	return m, func() tea.Msg {
+		message := "Staged all changes"
+		if staged {
+			message = "Unstaged all changes"
+		}
+		return completed{message: message, err: repo.StageAll(staged)}
+	}
+}
+
 func (m *model) restoreStagingCursor() {
 	cursor := m.stageCursor
 	m.stageCursor = nil

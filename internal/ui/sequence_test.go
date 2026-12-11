@@ -398,3 +398,21 @@ func TestSequenceParenWaitsForAnUnloadedCommit(t *testing.T) {
 		t.Fatalf("jump did not land once the commit loaded: %#v pos=%d top=%d", m.sequence, m.pos, m.viewTop)
 	}
 }
+
+func TestLeaveSequenceCancelsActiveStream(t *testing.T) {
+	canceled := false
+	m := model{
+		width:  80,
+		height: 20,
+		screen: "sequence",
+		sequence: sequenceState{
+			loading: true,
+			cancel:  func() { canceled = true },
+		},
+	}
+	updated, _ := m.leaveSequence()
+	got := updated.(model)
+	if !canceled || got.sequence.cancel != nil || got.screen != "history" {
+		t.Fatalf("leaveSequence did not cancel stream: canceled=%v cancel=%v screen=%q", canceled, got.sequence.cancel != nil, got.screen)
+	}
+}

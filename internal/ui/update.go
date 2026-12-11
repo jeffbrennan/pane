@@ -227,6 +227,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.modal = "error"
 		} else if msg.commitMessage != "" {
 			m.message = ""
+			if msg.postFlash != "" {
+				m.flash = msg.postFlash
+			}
 			var refreshCmd tea.Cmd
 			m, refreshCmd = m.refresh()
 			historyModel, historyCmd := m.openHistory()

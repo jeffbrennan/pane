@@ -446,14 +446,56 @@ func (r Repo) Action(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-func (r Repo) Commit(message string) (string, error) {
-	out, err := r.Command("diff", "--cached", "--quiet", "--exit-code")
-	if err != nil {
-		exit, ok := err.(*exec.ExitError)
-		if !ok || exit.ExitCode() != 1 {
-			return "", CommandError(out, err)
+func (r Repo) StageAll(staged bool) error {
+	if !staged {
+		conflicts, conflictErr := r.Command("diff", "--name-only", "--diff-filter=U", "-z")
+		if conflictErr != nil {
+			return CommandError(conflicts, conflictErr)
 		}
+		if len(conflicts) > 0 {
+			return fmt.Errorf("resolve merge conflicts outside pane before staging")
+		}
+		out, err := r.Command("add", "-A")
+		if err != nil {
+			return CommandError(out, err)
+		}
+		return nil
+	}
+	var out []byte
+	var err error
+	if _, headErr := r.Command("rev-parse", "--verify", "HEAD"); headErr != nil {
+		out, err = r.Command("rm", "--cached", "-r", "--ignore-unmatch", ".")
 	} else {
+		out, err = r.Command("restore", "--staged", ".")
+	}
+	if err != nil {
+		return CommandError(out, err)
+	}
+	return nil
+}
+
+func (r Repo) Commit(message string) (string, error) {
+	return r.commit(message, false)
+}
+
+func (r Repo) CommitAll(message string) (string, error) {
+	return r.commit(message, true)
+}
+
+func (r Repo) commit(message string, stageAll bool) (string, error) {
+	shouldStageAll := stageAll
+	if !shouldStageAll {
+		out, err := r.Command("diff", "--cached", "--quiet", "--exit-code")
+		if err != nil {
+			exit, ok := err.(*exec.ExitError)
+			if !ok || exit.ExitCode() != 1 {
+				return "", CommandError(out, err)
+			}
+		} else {
+			shouldStageAll = true
+		}
+	}
+	if shouldStageAll {
 		conflicts, conflictErr := r.Command("diff", "--name-only", "--diff-filter=U", "-z")
 		if conflictErr != nil {
 			return "", CommandError(conflicts, conflictErr)
@@ -461,12 +503,12 @@ func (r Repo) Commit(message string) (string, error) {
 		if len(conflicts) > 0 {
 			return "", fmt.Errorf("resolve merge conflicts outside pane before committing")
 		}
-		out, err = r.Command("add", "--all")
+		out, err := r.Command("add", "--all")
 		if err != nil {
 			return "", CommandError(out, err)
 		}
 	}
-	out, err = r.commandInput(strings.NewReader(message), "commit", "--file=-")
+	out, err := r.commandInput(strings.NewReader(message), "commit", "--file=-")
 	if err != nil {
 		return "", CommandError(out, err)
 	}

@@ -51,15 +51,27 @@ func (m model) prepareCommitEditor() (string, error) {
 	content.WriteString(strings.TrimRight(m.input+m.inputBody, "\n"))
 	content.WriteString("\n\n# Lines starting with # are ignored. An empty message aborts.\n")
 	if m.amendHash == "" {
-		changes := m.snapshot.Staged
-		label := "Changes to be committed"
-		if len(changes) == 0 {
-			changes = m.snapshot.Unstaged
-			label = "All changes to be committed"
-		}
-		fmt.Fprintf(&content, "# %s:\n", label)
-		for _, change := range changes {
-			fmt.Fprintf(&content, "#   %s\n", strings.ReplaceAll(change.Path, "\n", "\\n"))
+		if m.commitAll || len(m.snapshot.Staged) == 0 {
+			content.WriteString("# All changes to be committed:\n")
+			seen := make(map[string]struct{}, len(m.snapshot.Staged)+len(m.snapshot.Unstaged))
+			for _, change := range append(append([]git.Change(nil), m.snapshot.Staged...), m.snapshot.Unstaged...) {
+				if _, ok := seen[change.Path]; ok {
+					continue
+				}
+				seen[change.Path] = struct{}{}
+				fmt.Fprintf(&content, "#   %s\n", strings.ReplaceAll(change.Path, "\n", "\\n"))
+			}
+		} else {
+			content.WriteString("# Changes to be committed:\n")
+			for _, change := range m.snapshot.Staged {
+				fmt.Fprintf(&content, "#   %s\n", strings.ReplaceAll(change.Path, "\n", "\\n"))
+			}
+			if len(m.snapshot.Unstaged) > 0 {
+				content.WriteString("#\n# Unstaged changes (not included):\n")
+				for _, change := range m.snapshot.Unstaged {
+					fmt.Fprintf(&content, "#   %s\n", strings.ReplaceAll(change.Path, "\n", "\\n"))
+				}
+			}
 		}
 	}
 	_, err = file.WriteString(content.String())
@@ -110,7 +122,13 @@ func (m model) finishCommitEditor(msg commitEditorClosed) (tea.Model, tea.Cmd) {
 
 func (m model) submitCommit(message string) (tea.Model, tea.Cmd) {
 	amendHash := m.amendHash
+	commitAll := m.commitAll && m.hasMixedChanges()
+	postFlash := ""
+	if amendHash == "" && !commitAll && len(m.snapshot.Staged) > 0 && len(m.snapshot.Unstaged) > 0 {
+		postFlash = fmt.Sprintf("Committed %s staged · %d unstaged remain", countFiles(len(m.snapshot.Staged)), len(m.snapshot.Unstaged))
+	}
 	m.modal = ""
+	m.commitAll = false
 	m.busy = true
 	if amendHash != "" {
 		m.activeAction = "amend"
@@ -122,7 +140,13 @@ func (m model) submitCommit(message string) (tea.Model, tea.Cmd) {
 			output, err := repo.AmendMessage(amendHash, message)
 			return completed{message: output, commitMessage: message, err: err}
 		}
-		output, err := repo.Commit(message)
-		return completed{message: output, commitMessage: message, err: err}
+		var output string
+		var err error
+		if commitAll {
+			output, err = repo.CommitAll(message)
+		} else {
+			output, err = repo.Commit(message)
+		}
+		return completed{message: output, commitMessage: message, postFlash: postFlash, err: err}
 	}
 }

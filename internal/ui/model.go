@@ -24,6 +24,7 @@ type resizeRebuild struct{ request int }
 type completed struct {
 	message       string
 	commitMessage string
+	postFlash     string
 	action        string
 	err           error
 	stageCursor   *stagingCursor
@@ -78,6 +79,7 @@ type model struct {
 	inputCursor           int
 	inputBody             string
 	amendHash             string
+	commitAll             bool
 	commitEditorPath      string
 	errorText             string
 	errorPos              int

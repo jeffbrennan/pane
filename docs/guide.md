@@ -119,19 +119,21 @@ then the shared motion, finding, acting, and toggle grammar.
 | `tab` | Switch unstaged / staged |
 | `space` | Stage / unstage file |
 | `s` | Stage / unstage hunk |
+| `a` | Stage / unstage all files |
 | `S` | Stash all changes, including untracked |
 | `d` | Discard hunk / file |
 | `c` | Commit changes |
 | `p / P` | Push / pull |
 | `F` | Fetch remote changes |
 | `r` | Refresh |
+| `H` | Open commit history |
 
 ### History
 
 | Key | Action |
 | --- | --- |
-| `H` | Open commit history |
 | `↵ / space` | Open selected commit |
+| `c` | Open working-tree changes |
 | `A` | Edit latest unpublished commit message |
 | `S` | Open stashes |
 | `b` | Open branches (tab switches to worktrees) |
@@ -141,6 +143,9 @@ then the shared motion, finding, acting, and toggle grammar.
 | `m` | Collapse / expand merged commits |
 | `a` | Show / hide author badges |
 | `B` | Show / hide bot commits |
+| `n` | New branch from the selected commit |
+| `p / P` | Push / pull |
+| `r` | Refresh |
 
 Each commit starts with its author's initials in a color fixed to their name,
 and a bar joins consecutive commits by the same author. The badges hide on
@@ -163,6 +168,7 @@ and a count such as `3)` jumps three commits.
 
 | Key | Action |
 | --- | --- |
+| `tab` | Switch to worktrees |
 | `↵` | Switch to the selected branch |
 | `n / W` | New branch from the selection / new worktree for it |
 | `d / D` | Delete branch / force delete |
@@ -174,10 +180,12 @@ and a count such as `3)` jumps three commits.
 
 | Key | Action |
 | --- | --- |
+| `tab` | Switch to branches |
 | `↵` | Switch this pane to the worktree |
 | `n` | New worktree (path and branch) |
 | `d / D` | Remove worktree / force remove |
 | `p` | Prune stale worktrees |
+| `r` | Refresh |
 | `y` | Copy path |
 
 ### Hotspots
@@ -205,6 +213,7 @@ and a count such as `3)` jumps three commits.
 | `home / end, ctrl-a / ctrl-e` | Start / end of subject |
 | `ctrl-w / alt-backspace, ctrl-u / ctrl-k` | Delete previous word, to start, or to end |
 | `backspace / delete, ctrl-d` | Delete character |
+| `tab` | Toggle staged only / all changes |
 | `ctrl-g` | Write message in external editor |
 | `↵ / esc` | Commit / cancel |
 

@@ -62,19 +62,38 @@ func (m model) showHelpDialog(lines []string) {
 	}.render())
 }
 
+func (m model) hasMixedChanges() bool {
+	return m.amendHash == "" && len(m.snapshot.Staged) > 0 && len(m.snapshot.Unstaged) > 0
+}
+
+func (m model) totalChangedFiles() int {
+	seen := make(map[string]struct{}, len(m.snapshot.Staged)+len(m.snapshot.Unstaged))
+	for _, c := range m.snapshot.Staged {
+		seen[c.Path] = struct{}{}
+	}
+	for _, c := range m.snapshot.Unstaged {
+		seen[c.Path] = struct{}{}
+	}
+	return len(seen)
+}
+
+func countFiles(n int) string {
+	if n == 1 {
+		return "1 file"
+	}
+	return fmt.Sprintf("%d files", n)
+}
+
 // commitScope describes which changes a commit will include.
 func (m model) commitScope() string {
-	files := func(n int) string {
-		if n == 1 {
-			return "1 file"
-		}
-		return fmt.Sprintf("%d files", n)
+	if m.commitAll && m.hasMixedChanges() {
+		return "all " + countFiles(m.totalChangedFiles())
 	}
 	if staged := len(m.snapshot.Staged); staged > 0 {
-		return files(staged) + " staged"
+		return countFiles(staged) + " staged"
 	}
 	if n := len(m.snapshot.Unstaged); n > 0 {
-		return "all " + files(n)
+		return "all " + countFiles(n)
 	}
 	return ""
 }
@@ -83,6 +102,15 @@ func (m model) showCommitDialog(lines []string) {
 	boxWidth := min(64, m.width-2)
 	innerWidth := boxWidth - 4
 	body := []string{"", renderInput(m.input, m.inputCursor, innerWidth)}
+	if m.hasMixedChanges() {
+		if m.commitAll {
+			notice := fmt.Sprintf("All %s will be staged and committed", countFiles(m.totalChangedFiles()))
+			body = append(body, m.accent()+fit(notice, innerWidth)+styleReset)
+		} else {
+			notice := fmt.Sprintf("%d staged · %d unstaged won't be committed", len(m.snapshot.Staged), len(m.snapshot.Unstaged))
+			body = append(body, m.warning()+fit(notice, innerWidth)+styleReset)
+		}
+	}
 	if m.inputBody != "" {
 		body = append(body, styleDim+"Body preserved"+styleReset)
 	}
@@ -93,6 +121,13 @@ func (m model) showCommitDialog(lines []string) {
 	}
 	body = append(body, "")
 	hint := keyHints("↵", "commit", "ctrl-g", "editor", "esc", "cancel")
+	if m.hasMixedChanges() {
+		toggleLabel := "all changes"
+		if m.commitAll {
+			toggleLabel = "staged only"
+		}
+		hint = keyHints("↵", "commit", "tab", toggleLabel, "ctrl-g", "editor", "esc", "cancel")
+	}
 	info := ""
 	if scope := m.commitScope(); scope != "" && m.amendHash == "" {
 		info = scope

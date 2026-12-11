@@ -208,3 +208,43 @@ func TestStageConflictAndBinaryGuards(t *testing.T) {
 		t.Fatalf("binary: %#v", updated)
 	}
 }
+
+func TestStageAllKeyStagesAndUnstages(t *testing.T) {
+	r := testRepo(t)
+	writeFile(t, r, "a", "one\n")
+	writeFile(t, r, "b", "two\n")
+	if _, err := r.Commit("initial"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, r, "a", "changed a\n")
+	writeFile(t, r, "b", "changed b\n")
+
+	m := stagingModel(t, r, false)
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	if cmd == nil {
+		t.Fatal("a did not start stage-all")
+	}
+	res := cmd().(completed)
+	if res.err != nil || res.message != "Staged all changes" {
+		t.Fatalf("stage-all result: %#v", res)
+	}
+	snap, err := r.Load()
+	if err != nil || len(snap.Staged) != 2 || len(snap.Unstaged) != 0 {
+		t.Fatalf("after stage-all: %#v %v", snap, err)
+	}
+
+	m = stagingModel(t, r, true)
+	updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	_ = updated
+	if cmd == nil {
+		t.Fatal("a did not start unstage-all")
+	}
+	res = cmd().(completed)
+	if res.err != nil || res.message != "Unstaged all changes" {
+		t.Fatalf("unstage-all result: %#v", res)
+	}
+	snap, err = r.Load()
+	if err != nil || len(snap.Staged) != 0 || len(snap.Unstaged) != 2 {
+		t.Fatalf("after unstage-all: %#v %v", snap, err)
+	}
+}

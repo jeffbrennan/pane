@@ -3,6 +3,7 @@ package ui
 import (
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/jeffbrennan/pane/internal/git"
 )
@@ -14,13 +15,36 @@ type hotPerson struct {
 	emails []string
 }
 
+type authorIdentityInput struct {
+	author string
+	email  string
+}
+
 // hotIdentities merges author names that belong to one person. Names join
-// when they commit with the same email, when a name is itself an email
-// another name commits with (a user.name set to an address), or when they
-// differ only in case and spacing. Each group shows its most used name that is
-// not an address. A .mailmap, which Git already applies, is the precise fix;
-// this covers repositories without one.
+// when they commit with the same email (ignoring +tags and GitHub's numeric
+// noreply ID prefix), when a name is itself an email or embeds one in angle
+// brackets, when an email's local part spells out a full name (such as
+// john.doe@company.com matching John Doe), or when names differ only in case
+// and spacing. Each group shows its most used real name. A .mailmap, which
+// Git already applies, is the precise fix; this covers repositories without one.
 func hotIdentities(commits []git.HotCacheCommit) (map[string]string, map[string]*hotPerson) {
+	entries := make([]authorIdentityInput, len(commits))
+	for i, c := range commits {
+		entries[i] = authorIdentityInput{author: c.Author, email: c.Email}
+	}
+	return resolveAuthorIdentities(entries)
+}
+
+func historyAuthorIdentities(commits []git.CommitInfo) map[string]string {
+	entries := make([]authorIdentityInput, len(commits))
+	for i, c := range commits {
+		entries[i] = authorIdentityInput{author: c.Author, email: c.Email}
+	}
+	canonical, _ := resolveAuthorIdentities(entries)
+	return canonical
+}
+
+func resolveAuthorIdentities(entries []authorIdentityInput) (map[string]string, map[string]*hotPerson) {
 	parent := make(map[string]string)
 	var find func(string) string
 	find = func(key string) string {
@@ -37,23 +61,40 @@ func hotIdentities(commits []git.HotCacheCommit) (map[string]string, map[string]
 			parent[rb] = ra
 		}
 	}
+	linkEmail := func(nameKey, rawEmail string) string {
+		email := hotEmailKey(rawEmail)
+		if email == "" {
+			return ""
+		}
+		union(nameKey, "e:"+email)
+		if localName := hotEmailLocalName(email); localName != "" {
+			union(nameKey, "n:"+localName)
+		}
+		return email
+	}
 	counts := make(map[string]int)
 	// emails keeps each address as written, since git log --author matches
 	// case-sensitively.
 	emails := make(map[string]map[string]string)
-	for _, commit := range commits {
-		counts[commit.Author]++
-		name := "n:" + authorNameKey(commit.Author)
+	for _, entry := range entries {
+		counts[entry.author]++
+		name := "n:" + authorNameKey(entry.author)
 		find(name)
-		if email := hotEmailKey(commit.Email); email != "" {
-			union(name, "e:"+email)
-			if emails[commit.Author] == nil {
-				emails[commit.Author] = make(map[string]string)
+		if linkEmail(name, entry.email) != "" {
+			if emails[entry.author] == nil {
+				emails[entry.author] = make(map[string]string)
 			}
-			emails[commit.Author][email] = strings.TrimSpace(commit.Email)
+			raw := strings.TrimSpace(entry.email)
+			emails[entry.author][strings.ToLower(raw)] = raw
 		}
-		if address := hotEmailKey(commit.Author); address != "" {
-			union(name, "e:"+address)
+		embeddedName, embeddedEmail := splitAuthorAddress(entry.author)
+		if embeddedEmail != "" {
+			linkEmail(name, embeddedEmail)
+		}
+		if embeddedName != "" && embeddedName != strings.TrimSpace(entry.author) {
+			if norm := authorNameKey(embeddedName); norm != "" {
+				union(name, "n:"+norm)
+			}
 		}
 	}
 	groups := make(map[string][]string)
@@ -66,7 +107,7 @@ func hotIdentities(commits []git.HotCacheCommit) (map[string]string, map[string]
 	for _, names := range groups {
 		sort.Slice(names, func(i, j int) bool {
 			left, right := names[i], names[j]
-			if leftAddress, rightAddress := strings.Contains(left, "@"), strings.Contains(right, "@"); leftAddress != rightAddress {
+			if leftAddress, rightAddress := strings.ContainsAny(left, "@<>"), strings.ContainsAny(right, "@<>"); leftAddress != rightAddress {
 				return !leftAddress
 			}
 			if counts[left] != counts[right] {
@@ -91,6 +132,27 @@ func hotIdentities(commits []git.HotCacheCommit) (map[string]string, map[string]
 	return canonical, people
 }
 
+// splitAuthorAddress extracts a real name and email when user.name is set to
+// an address ("john.doe@company.com") or "Name <email>".
+func splitAuthorAddress(author string) (name, email string) {
+	trimmed := strings.TrimSpace(author)
+	if trimmed == "" {
+		return "", ""
+	}
+	if start := strings.IndexByte(trimmed, '<'); start >= 0 {
+		if end := strings.IndexByte(trimmed[start+1:], '>'); end >= 0 {
+			candidate := strings.TrimSpace(trimmed[start+1 : start+1+end])
+			if strings.Contains(candidate, "@") {
+				return strings.TrimSpace(trimmed[:start]), candidate
+			}
+		}
+	}
+	if strings.Contains(trimmed, "@") && !strings.ContainsAny(trimmed, " \t") {
+		return "", trimmed
+	}
+	return trimmed, ""
+}
+
 // hotSharedMailboxes are local parts that many people commit with, such as a
 // default config or a forge's placeholder, so they never merge names.
 var hotSharedMailboxes = map[string]bool{
@@ -108,11 +170,62 @@ func hotEmailKey(email string) string {
 		return ""
 	}
 	local, domain := email[:at], email[at+1:]
+	if domain == "users.noreply.github.com" {
+		if id, user, ok := strings.Cut(local, "+"); ok && isAllDigits(id) && user != "" {
+			local = user
+		}
+	} else if base, _, ok := strings.Cut(local, "+"); ok && base != "" {
+		local = base
+	}
 	if hotSharedMailboxes[local] || domain == "localhost" || strings.HasSuffix(domain, ".local") ||
 		domain == "example.com" || domain == "(none)" || !strings.Contains(domain, ".") {
 		return ""
 	}
-	return email
+	return local + "@" + domain
+}
+
+// hotEmailLocalName turns a dotted/delimited full-name email local part such
+// as "john.doe@company.com" into "john doe" so it joins "John Doe" even when
+// committed under a different email address. Single-token handles or initials
+// return "" to avoid merging distinct people.
+func hotEmailLocalName(normalizedEmail string) string {
+	local, _, ok := strings.Cut(normalizedEmail, "@")
+	if !ok || local == "" {
+		return ""
+	}
+	parts := strings.FieldsFunc(local, func(r rune) bool {
+		return r == '.' || r == '_' || r == '-'
+	})
+	if len(parts) < 2 {
+		return ""
+	}
+	for _, part := range parts {
+		if len([]rune(part)) < 2 {
+			return ""
+		}
+		for _, r := range part {
+			if !unicode.IsLetter(r) {
+				return ""
+			}
+		}
+	}
+	joined := strings.Join(parts, " ")
+	if isBotAuthor(joined) {
+		return ""
+	}
+	return joined
+}
+
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // hotAuthorPatterns matches every name and email a hotspot author merged, for

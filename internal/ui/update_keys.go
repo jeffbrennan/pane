@@ -118,6 +118,10 @@ func (m model) handleChangesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case actCopyLocation:
 		return m, m.copyDiffLocation("")
 	case actBack, actQuit:
+		if p.action == actBack && m.search.query != "" {
+			m.search.query = ""
+			return m, nil
+		}
 		if m.pickerReturn {
 			m.restorePicker()
 			return m, nil
@@ -155,6 +159,8 @@ func (m model) handleChangesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case actStageFile, actStageHunk:
 		return m.stageSelection(p.action == actStageHunk)
+	case actStageAll:
+		return m.stageAll()
 	case actCommit:
 		if !m.busy {
 			if len(m.snapshot.Staged) == 0 && len(m.snapshot.Unstaged) == 0 {
@@ -166,6 +172,7 @@ func (m model) handleChangesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.inputCursor = 0
 			m.inputBody = ""
 			m.amendHash = ""
+			m.commitAll = false
 			m.message = ""
 			m.recentCommits = nil
 			m.recentCommitLoading = true
@@ -325,13 +332,13 @@ func (m model) handleModal(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.pickerReturn = true
 			m.pickerBackToHistory = false
 		} else if m.modal == "" && m.pickerBackToHistory {
+			m.pickerBackToHistory = false
 			if m.screen == "commit" || m.screen == "base" {
 				return m.returnToHistory()
 			}
 			if m.screen == "sequence" {
 				return m.leaveSequence()
 			}
-			return m.openHistory()
 		}
 		return m, nil
 	}
@@ -377,6 +384,10 @@ func (m model) handleModal(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.modal == "commit" {
 		if key.String() == "ctrl+g" {
 			return m.openCommitEditor()
+		}
+		if key.String() == "tab" && m.hasMixedChanges() {
+			m.commitAll = !m.commitAll
+			return m, nil
 		}
 		switch key.String() {
 		case "enter":

@@ -105,3 +105,43 @@ func TestHistoryBotCommits(t *testing.T) {
 		t.Fatalf("selection should survive hiding bots, got %s", got)
 	}
 }
+
+func TestAuthorInitialsHandlesEmailsAndAddresses(t *testing.T) {
+	for name, want := range map[string]string{
+		"john.doe@company.com":                   "JD",
+		"John Doe <john.doe@company.com>":        "JD",
+		"<john.doe@company.com>":                 "JD",
+		"alice.smith+work@company.com":           "AS",
+		"12345+octocat@users.noreply.github.com": "OC",
+		"jdoe@company.com":                       "JD",
+	} {
+		if got := authorInitials(name); got != want {
+			t.Errorf("authorInitials(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestHistoryUnifiesEmailAuthorWithRealName(t *testing.T) {
+	m := model{width: 80, height: 20, screen: "history", history: historyState{commits: []git.CommitInfo{
+		{Hash: "aaaaaaaa", Author: "John Doe", Email: "john@personal.com", Subject: "first", StatsLoaded: true},
+		{Hash: "bbbbbbbb", Author: "john.doe@company.com", Email: "john.doe@company.com", Subject: "second", StatsLoaded: true},
+		{Hash: "cccccccc", Author: "Bob Ray", Email: "bob@company.com", Subject: "third", StatsLoaded: true},
+	}}}
+	view := plain(m.historyView())
+	for _, want := range []string{
+		" JD ▸ first\n │    ",
+		" │  \n JD   second",
+		"\n    \n BR   third",
+	} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("missing %q in:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "john.doe@company.com") {
+		t.Fatalf("email alias should display as canonical real name:\n%s", view)
+	}
+	m.history.list.filter = "John Doe"
+	if matches := m.filteredHistory(); len(matches) != 2 {
+		t.Fatalf("filter by real name should match email alias too, got %d", len(matches))
+	}
+}

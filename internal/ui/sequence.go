@@ -441,6 +441,10 @@ func (m model) handleSequenceKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case actExpandDeleted:
 		m.flash = "Not available in multi-commit review"
 	case actBack, actQuit:
+		if p.action == actBack && m.search.query != "" {
+			m.search.query = ""
+			return m, nil
+		}
 		if m.pickerReturn {
 			m.restorePicker()
 			return m, nil
@@ -494,6 +498,7 @@ func (m model) stepSequenceCommit(direction int) (tea.Model, tea.Cmd) {
 }
 
 func (m model) leaveSequence() (tea.Model, tea.Cmd) {
+	m.resetSequenceStream()
 	m.screen = ""
 	m.rows = nil
 	m.pos, m.viewTop = 0, 0

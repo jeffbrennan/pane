@@ -109,8 +109,8 @@ func TestWorkingDiffPickerBackNavigation(t *testing.T) {
 						// The first escape clears the restored filter.
 						m = keys(t, m, close)
 					}
-					if m.screen != "history" || m.modal != "" {
-						t.Fatalf("did not return to history: screen=%q modal=%q", m.screen, m.modal)
+					if m.screen != "" || m.modal != "" {
+						t.Fatalf("closing picker on changes should stay on changes: screen=%q modal=%q", m.screen, m.modal)
 					}
 				})
 			}
@@ -533,5 +533,30 @@ func TestHistoryCopyAndFlash(t *testing.T) {
 	updated, _ := m.Update(flashed{"Copied abcdef12"})
 	if !strings.Contains(updated.(model).View(), "Copied abcdef12") {
 		t.Fatal("flash not shown in history")
+	}
+}
+
+func TestEscClearsDiffSearchBeforeGoingBack(t *testing.T) {
+	m := toolModel()
+	m.search.query = "alpha"
+	m = keys(t, m, "esc")
+	if m.search.query != "" || m.screen != "" {
+		t.Fatalf("esc did not clear changes search: query=%q screen=%q", m.search.query, m.screen)
+	}
+
+	commit := model{
+		width:  80,
+		height: 20,
+		screen: "commit",
+		search: searchState{query: "needle"},
+	}
+	updated, _ := commit.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	got := updated.(model)
+	if got.search.query != "" || got.screen != "commit" {
+		t.Fatalf("first esc on commit diff should clear search only: query=%q screen=%q", got.search.query, got.screen)
+	}
+	updated, _ = got.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if updated.(model).screen != "history" {
+		t.Fatalf("second esc on commit diff should return to history, got %q", updated.(model).screen)
 	}
 }

@@ -88,3 +88,23 @@ func TestGuideContainsEveryShortcut(t *testing.T) {
 		}
 	}
 }
+
+func TestHelpModalRendersOnBranchesAndWorktrees(t *testing.T) {
+	for _, tc := range []struct {
+		screen string
+		want   string
+	}{
+		{"branches", "Branches"},
+		{"worktrees", "Worktrees"},
+	} {
+		t.Run(tc.screen, func(t *testing.T) {
+			m := model{width: 80, height: 24, screen: tc.screen}
+			updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("?")})
+			got := updated.(model)
+			view := plain(got.View())
+			if got.modal != "help" || !strings.Contains(view, "Keyboard shortcuts") || !strings.Contains(view, tc.want) {
+				t.Fatalf("%s help modal not rendered: modal=%q view=%q", tc.screen, got.modal, view)
+			}
+		})
+	}
+}
